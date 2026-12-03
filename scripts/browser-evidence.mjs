@@ -177,530 +177,216 @@ async function waitForView(view) {
   await waitForExpression(`document.querySelector('[data-view="${view}"]') !== null`, `view ${view}`)
 }
 
-async function clickAudio(audioId) {
-  const token = `audio-${Date.now()}-${Math.random()}`
-  const prepared = await evaluate(`(() => {
-    const button = [...document.querySelectorAll('[data-audio-id="${audioId}"]')]
-      .find((candidate) => candidate.offsetParent !== null)
-    if (!button) return false
-    const wraps = [...document.querySelectorAll('.audio-wrap')]
-    const wrap = wraps.find((candidate) => candidate.contains(button))
-    const media = wrap?.querySelector('audio')
-    if (!media) return false
-    media.dataset.evidenceToken = ${JSON.stringify(token)}
-    button.click()
-    return true
-  })()`)
-  if (!prepared) throw new Error(`Could not start audio ${audioId}`)
 
-  await waitForExpression(
-    `(() => { const media = document.querySelector('[data-evidence-token="${token}"]'); return media && (media.currentTime > 0 || media.ended) })()`,
-    `${audioId} begins playback`,
-    240,
-  )
-  await waitForExpression(
-    `(() => { const media = document.querySelector('[data-evidence-token="${token}"]'); return media && media.ended })()`,
-    `${audioId} ends playback`,
-    480,
-  )
+const STORAGE='yuzu.work096.replacement.v1'
+const traces=[], snapshots={}
+const js = (value)=>JSON.stringify(value)
+const check = async (condition,message)=>{await assertBrowser(condition,message);traces.push(message)}
+const view = async (id)=>waitForExpression("document.querySelector('[data-view]')?.dataset.view === "+js(id),'view '+id)
+const child = async (kind)=>waitForExpression("document.querySelector('[data-view]')?.dataset.child === "+js(kind),'child '+kind)
+const phase = async (kind)=>waitForExpression("document.querySelector('[data-view]')?.dataset.phase === "+js(kind),'phase '+kind)
+const state = ()=>evaluate("JSON.parse(localStorage.getItem("+js(STORAGE)+"))")
+const current = async()=>{const a=await state();const id=await evaluate("document.querySelector('[data-view]').dataset.view");return a.items[id]}
+const button = async (label)=>clickExpression("[...document.querySelectorAll('button')].find(b=>!b.disabled&&b.textContent.trim()==="+js(label)+")",label)
+const select = async (selector)=>{await waitForExpression("document.querySelector("+js(selector)+")&&!document.querySelector("+js(selector)+").disabled",'enabled '+selector);await clickExpression("document.querySelector("+js(selector)+")",selector)}
+const letter = async (l)=>select('[data-letter="'+l+'"]')
+const tile = async (l)=>select('[data-tile="'+l+'"]')
+const scene = async (n)=>select('[data-scene="'+n+'"]')
+const saveShot=async(name)=>{await screenshot(name+'.png');traces.push('capture '+name)}
+async function playable(id){
+ const selector='[data-audio="'+id+'"]'
+ await waitForExpression("document.querySelector("+js(selector)+") && !document.querySelector("+js(selector)+").disabled",'audio ready '+id)
+ await select(selector)
+ await waitForExpression("document.querySelector("+js('[data-media="'+id+'"]')+")?.ended === true",'real audio completed '+id,500)
+ await waitForExpression("!document.querySelector("+js(selector)+").disabled",'audio control restored '+id)
 }
-
-async function chooseSecondSoundOption() {
-  await clickExpression(
-    "document.querySelectorAll('.sound-option .choose-sound')[1]",
-    'second sound option Choose',
-  )
+async function next(id){await button('Continue');await view(id);await child('')}
+async function correct(){
+ await phase('complete')
+ await check("document.querySelector('.feedback.correct [aria-hidden=true]')?.textContent==='✓' && document.querySelector('.feedback.correct .sr-only')?.textContent==='Correct.'",'visible tick and nonvisual Correct only')
 }
-
-async function runMapping(index, grapheme, audioId) {
-  await waitForView('mapping-teach')
-  await assertBrowser(
-    "document.querySelector('[data-view=\\\"mapping-teach\\\"] .focus-word .is-focused')?.textContent === " + JSON.stringify(grapheme),
-    'mapping teach foregrounds ' + grapheme,
-  )
-  await clickAudio('audio/component-' + audioId)
-  await clickViewButton('mapping-teach', 'Try it')
-  await waitForView('mapping-guided')
-  await clickAudio('audio/component-' + audioId)
-  await clickGrapheme('mapping-guided', grapheme)
-  await waitForExpression(
-    "document.querySelector('[data-view=\\\"mapping-guided\\\"] .feedback')?.textContent.includes('Yes')",
-    grapheme + ' correct feedback',
-  )
-  await sleep(700)
-  await assertBrowser(
-    "document.querySelector('[data-view=\\\"mapping-guided\\\"]') !== null && document.querySelector('[data-view=\\\"mapping-guided\\\"] .feedback')?.textContent.includes('Yes')",
-    grapheme + ' correct feedback persists without timed navigation',
-  )
-  await clickViewButton('mapping-guided', 'Continue')
+async function snapshot(id){
+ snapshots[id]=await state()
 }
-
-await send('Page.enable')
-await send('Runtime.enable')
-await send('Network.enable')
-await send('Emulation.setDeviceMetricsOverride', {
-  width: 1180,
-  height: 860,
-  deviceScaleFactor: 1,
-  mobile: false,
-})
-
-await send('Network.setBlockedURLs', { urls: ['*1.m4a*'] })
-await send('Page.navigate', { url: APP_URL })
-await waitForExpression("document.readyState === 'complete'", 'page load')
-await evaluate(
-  "localStorage.removeItem('yuzu.work096.lesson1.slice.v1'); location.reload()",
-)
-await waitForView('encounter')
-
-const evidence = {
-  work: 'WORK-YUZU-096',
-  media: {},
-  interaction: {},
-  technicalRecovery: {},
-  persistence: {},
-  accessibility: {},
-  mapping: {},
-  vowels: {},
-  build: {},
-  navigation: {},
-  finalEvidence: {},
-  completion: {},
-  screenshots: [],
+async function restore(id){
+ // Fork an actual completed learner journey checkpoint, never invent a target response.
+ await evaluate("localStorage.setItem("+js(STORAGE)+","+js(JSON.stringify(snapshots[id]))+");history.replaceState(null,'');location.reload()")
+ await view(id);await child('')
 }
-
-// Contextual encounter: actual media + accepted audio; listening must not navigate.
-const anchorStats = await renderedImageStats('.anchor-media img')
-if (
-  anchorStats.naturalWidth !== 600 ||
-  anchorStats.naturalHeight !== 172 ||
-  anchorStats.renderedWidth < 100 ||
-  anchorStats.renderedHeight < 20 ||
-  anchorStats.lumaRange < 40
-) {
-  throw new Error('094 anchor failed decode/render integrity: ' + JSON.stringify(anchorStats))
+async function assemble(seq){
+ for(const l of seq)await tile(l)
+ await button('Check')
 }
-evidence.media.anchor = anchorStats
-await screenshot('01-contextual-encounter.png')
-evidence.screenshots.push('01-contextual-encounter.png')
-
-// Technical audio failure is isolated from learner performance.
-await clickExpression(
-  "[...document.querySelectorAll('[data-audio-id]')].find((item) => item.dataset.audioId === 'audio/contextual-target')",
-  'contextual Listen',
-)
-await waitForExpression(
-  "document.querySelector('.technical-error')?.textContent.includes('Audio couldn’t play.')",
-  'inline technical audio failure',
-  240,
-)
-await assertBrowser(
-  "document.querySelector('.technical-error')?.textContent.includes('Retry audio') === true && document.querySelector('.technical-error')?.textContent.includes('Reload step') === true",
-  'technical recovery exposes Retry audio and Reload step',
-)
-await assertBrowser(
-  "!document.querySelector('.feedback')?.textContent.match(/Not yet|Try again/)",
-  'technical failure does not create learner-performance feedback',
-)
-await assertBrowser(
-  "Object.keys(JSON.parse(localStorage.getItem('yuzu.work096.lesson1.slice.v1') ?? '{}').evidenceLedger ?? {}).length === 0",
-  'technical failure does not create attempt/help provenance',
-)
-await screenshot('02-technical-audio-recovery.png')
-evidence.screenshots.push('02-technical-audio-recovery.png')
-await send('Network.setBlockedURLs', { urls: [] })
-await clickButton('Retry audio', '.technical-error button')
-await waitForExpression(
-  "(() => { const media = [...document.querySelectorAll('[data-audio-media-id]')].find((item) => item.dataset.audioMediaId === 'audio/contextual-target'); return media?.ended === true })()",
-  'audio retry completes real playback',
-  480,
-)
-await waitForExpression(
-  "document.activeElement?.dataset.audioId === 'audio/contextual-target'",
-  'audio retry focus restoration',
-)
-evidence.technicalRecovery.inlineSeparateFromPerformance = true
-evidence.technicalRecovery.retryAndReloadAvailable = true
-evidence.technicalRecovery.retryRestoresAudioFocus = true
-
-// Replay remains non-submitting.
-await clickAudio('audio/contextual-target')
-await assertBrowser(
-  "document.querySelector('[data-view=encounter]') !== null",
-  'Listen/Replay never submits or navigates',
-)
-evidence.interaction.playReplayNeverSubmits = true
-
-// Keyboard/focus: Tab reaches visible Continue and Space advances.
-await send('Input.dispatchKeyEvent', {
-  type: 'keyDown',
-  key: 'Tab',
-  code: 'Tab',
-  windowsVirtualKeyCode: 9,
-  nativeVirtualKeyCode: 9,
-})
-await send('Input.dispatchKeyEvent', {
-  type: 'keyUp',
-  key: 'Tab',
-  code: 'Tab',
-  windowsVirtualKeyCode: 9,
-  nativeVirtualKeyCode: 9,
-})
-await waitForExpression(
-  "document.activeElement?.textContent?.trim() === 'Continue'",
-  'keyboard Tab reaches Continue',
-)
-await assertBrowser(
-  "parseFloat(getComputedStyle(document.activeElement).outlineWidth) >= 3",
-  'keyboard-focused Continue has a visible focus outline',
-)
-await keyActivateExpression("document.activeElement", ' ')
-await waitForView('mapping-teach')
-evidence.accessibility.keyboardActivation = true
-evidence.accessibility.visibleFocus = true
-
-// Reload and browser history preserve the exact learner experience.
-await waitForExpression(
-  "JSON.parse(localStorage.getItem('yuzu.work096.lesson1.slice.v1') ?? '{}').view?.kind === 'mapping-teach'",
-  'mapping state persisted',
-)
-await evaluate('location.reload()')
-await waitForView('mapping-teach')
-evidence.persistence.reloadPreservesCurrentExperience = true
-await evaluate('history.back()')
-await waitForView('encounter')
-await evaluate('history.forward()')
-await waitForView('mapping-teach')
-await waitForExpression(
-  "document.activeElement === document.querySelector('[data-view=mapping-teach] h1')",
-  'browser history restoration focus',
-)
-evidence.navigation.browserHistoryBackForwardSafe = true
-evidence.navigation.backReturnsToPreviousLearnerState = true
-
-// Complete П/п teach -> guided -> reciprocal retrieval path.
-await screenshot('02-mapping-teach-p.png')
-evidence.screenshots.push('02-mapping-teach-p.png')
-await clickAudio('audio/component-p')
-await clickViewButton('mapping-teach', 'Try it')
-await waitForView('mapping-guided')
-await screenshot('03-mapping-guided-p.png')
-evidence.screenshots.push('03-mapping-guided-p.png')
-await clickAudio('audio/component-p')
-await keyActivateExpression(
-  "[...document.querySelectorAll('[data-view=mapping-guided] .grapheme-button')].find((el) => el.textContent.trim() === 'П')",
-  ' ',
-)
-await waitForExpression(
-  "document.querySelector('[data-view=mapping-guided] .feedback')?.textContent.includes('Yes')",
-  'uppercase П positive feedback',
-)
-const ledgerBeforeEvaluatedBack = await evaluate(
-  "JSON.stringify(JSON.parse(localStorage.getItem('yuzu.work096.lesson1.slice.v1') ?? '{}').evidenceLedger ?? {})",
-)
-await sleep(700)
-await assertBrowser(
-  "document.querySelector('[data-view=mapping-guided]') !== null && document.querySelector('[data-view=mapping-guided] .feedback')?.textContent.includes('Yes') && document.querySelector('[data-evaluation-continue=mapping-guided]') !== null",
-  'positive feedback remains visible until learner-controlled progression',
-)
-evidence.mapping.correctFeedbackPersistent = true
-evidence.mapping.noTimedAutoAdvance = true
-
-await keyActivateExpression(
-  "document.querySelector('[data-evaluation-continue=mapping-guided]')",
-  ' ',
-)
-await waitForExpression(
-  "document.querySelector('[data-view=mapping-guided] .grapheme-bank')?.textContent.includes('п')",
-  'learner-controlled progression reaches lowercase п guided practice',
-)
-
-// Evaluated-state Back restoration: feedback and durable provenance stay truthful.
-await evaluate('history.back()')
-await waitForView('mapping-guided')
-await waitForExpression(
-  "document.querySelector('[data-view=mapping-guided] .feedback')?.textContent.includes('Yes')",
-  'restored evaluated feedback',
-)
-await assertBrowser(
-  "document.querySelector('[data-evaluation-continue=mapping-guided]') !== null",
-  'restored evaluated state still exposes its progression action',
-)
-const ledgerAfterEvaluatedBack = await evaluate(
-  "JSON.stringify(JSON.parse(localStorage.getItem('yuzu.work096.lesson1.slice.v1') ?? '{}').evidenceLedger ?? {})",
-)
-if (ledgerAfterEvaluatedBack !== ledgerBeforeEvaluatedBack) {
-  throw new Error('Back changed attempt/support provenance')
+const wrongWord=['р','П','и','в','і','т']
+async function undoAll(){for(let j=0;j<6;j++){if(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Undo'&&!b.disabled)"))await button('Undo')}}
+async function positiveHold(){
+ await correct();const a=await current();await sleep(800)
+ await correct();if(JSON.stringify(a)!==JSON.stringify(await current()))throw new Error('feedback or provenance changed without action')
+ traces.push('persistent success, no timer advance')
 }
-evidence.navigation.evaluatedFeedbackRestored = true
-evidence.navigation.evaluatedBackPreservesProvenance = true
-await evaluate('history.forward()')
-await waitForExpression(
-  "document.querySelector('[data-view=mapping-guided] .grapheme-bank')?.textContent.includes('п')",
-  'browser Forward returns to the next guided task',
-)
-
-await clickAudio('audio/component-p')
-await clickGrapheme('mapping-guided', 'п')
-await waitForExpression(
-  "document.querySelector('[data-view=mapping-guided] .feedback')?.textContent.includes('Yes')",
-  'lowercase п positive feedback',
-)
-await clickViewButton('mapping-guided', 'Continue')
-await waitForView('mapping-retrieve')
-await screenshot('04-mapping-retrieval-p.png')
-evidence.screenshots.push('04-mapping-retrieval-p.png')
-
-// Listening to answer alternatives must not submit.
-await clickAudio('audio/component-t')
-await assertBrowser(
-  "!document.querySelector('[data-view=mapping-retrieve] .feedback').textContent.includes('Try again')",
-  'playing an audio alternative does not submit an answer',
-)
-await clickAudio('audio/component-p')
-await assertBrowser(
-  "document.querySelector('[data-view=mapping-retrieve]') !== null",
-  'playing the correct audio still does not submit',
-)
-await chooseSecondSoundOption()
-await waitForExpression(
-  "document.querySelector('[data-view=mapping-retrieve] .feedback')?.textContent.includes('Yes')",
-  'reciprocal П retrieval positive feedback',
-)
-await sleep(700)
-await assertBrowser(
-  "document.querySelector('[data-view=mapping-retrieve]') !== null && document.querySelector('[data-view=mapping-retrieve] .feedback')?.textContent.includes('Yes')",
-  'reciprocal retrieval feedback remains until Continue',
-)
-await keyActivateExpression(
-  "document.querySelector('[data-evaluation-continue=mapping-retrieve]')",
-  ' ',
-)
-await waitForView('mapping-teach')
-evidence.mapping.completePPath = true
-evidence.accessibility.evaluatedProgressionKeyboardActivation = true
-
-// Establish remaining consonant mappings enough for Build.
-await runMapping(1, 'р', 'r')
-await runMapping(2, 'в', 'v')
-await runMapping(3, 'т', 't')
-await waitForView('vowel-compare')
-
-// Explicit experiential и/і.
-await screenshot('05-vowel-compare.png')
-evidence.screenshots.push('05-vowel-compare.png')
-await clickAudio('audio/component-y')
-await clickAudio('audio/component-i')
-await clickViewButton('vowel-compare', 'Try it')
-for (let trial = 0; trial < 4; trial += 1) {
-  await waitForView('vowel-trial')
-  if (trial === 0) {
-    await clickAudio('audio/component-y')
-    await clickGrapheme('vowel-trial', 'и')
-  } else if (trial === 1) {
-    await clickAudio('audio/component-i')
-    await clickGrapheme('vowel-trial', 'і')
-  } else {
-    const before = await evaluate(
-      "document.querySelector('[data-view=vowel-trial] .feedback').textContent",
-    )
-    const audioIds = await evaluate(
-      "[...document.querySelectorAll('[data-view=vowel-trial] .sound-option [data-audio-id]')].map((el) => el.dataset.audioId)",
-    )
-    for (const id of audioIds) await clickAudio(id)
-    const after = await evaluate(
-      "document.querySelector('[data-view=vowel-trial] .feedback').textContent",
-    )
-    if (before !== after) {
-      throw new Error('Listening changed vowel correctness state before Choose')
-    }
-    await chooseSecondSoundOption()
+async function imageCheck(){
+ const stats=await renderedImageStats('.scene img')
+ if(stats.lumaRange<40)throw new Error('blank anchor')
+ traces.push({anchor:stats})
+}
+async function completePractice(id,target,kind){
+ await child(kind)
+ if(id==='context'){
+  await button('Continue');await playable('social');await button('Continue');await button('Continue')
+ }else if(id==='reduced'||id==='supported'){
+  await playable('word');await assemble(WORD)
+ }else{
+  await playable('prompt');await letter(target)
+ }
+ await button(kind==='terminal'?'Continue':'Back to task')
+ await child('')
+}
+await send('Page.enable');await send('Runtime.enable');await send('Network.enable')
+await send('Emulation.setDeviceMetricsOverride',{width:1180,height:860,deviceScaleFactor:1,mobile:false})
+await send('Page.navigate',{url:APP_URL});await waitForExpression("document.readyState==='complete'",'document ready')
+await evaluate("localStorage.removeItem("+js(STORAGE)+");history.replaceState(null,'');location.reload()")
+await view('arrival')
+await waitForExpression("!document.querySelector('[data-action=Continue]').disabled",'anchor decoded')
+await imageCheck();await saveShot('01-arrival')
+await next('greeting');await imageCheck();await saveShot('02-greeting')
+await send('Network.setBlockedURLs',{urls:['*1.m4a*']})
+const beforeFailure=await current()
+await select('[data-audio=greeting]');await waitForExpression("document.querySelector('.technical-error')!==null",'audio failure',300)
+const fail=await current();if(JSON.stringify(fail)!==JSON.stringify(beforeFailure))throw new Error('audio failure changed learner state')
+await send('Network.setBlockedURLs',{urls:[]});await button('Retry audio')
+await waitForExpression("document.querySelector('[data-media=greeting]')?.ended===true",'retry audio real playback',500)
+await waitForExpression("document.activeElement?.dataset.audio==='greeting'",'audio recovery focus')
+await playable('greeting');await check("document.querySelector('[data-view]').dataset.view==='greeting'","Replay does not navigate")
+await next('teach-П')
+const groups=[{step:2,letters:['П','р']},{step:3,letters:['и','і']},{step:4,letters:['в','т']}]
+const taught=[]
+for(let g=0;g<groups.length;g++){
+ const {step,letters}=groups[g]
+ for(let j=0;j<letters.length;j++){
+  const l=letters[j];await view('teach-'+l)
+  await check("document.querySelector('.word-focus .highlight')?.textContent==="+js(l),'in-word teaching '+l)
+  if(l==='П')await check("document.querySelector('.case-pair')?.textContent==='П / п'","П and п one relation")
+  await playable('reference');taught.push(l)
+  if(j===0)await saveShot('step'+step+'-teach')
+  await next(j===0?'teach-'+letters[1]:step===3?'compare':'guided-'+letters[0])
+ }
+ if(step===3){await playable('pairи');await playable('pairі');await saveShot('step3-compare');await next('guided-и')}
+ for(let j=0;j<2;j++){
+  const l=letters[j];await view('guided-'+l);await playable('prompt')
+  await check("[...document.querySelectorAll('[data-letter]')].every(b=>"+js(taught)+".includes(b.dataset.letter))",'guided choices taught '+l)
+  await letter(l);await correct()
+  await next(j===0?'guided-'+letters[1]:'retrieve-'+letters[0])
+ }
+ for(let j=0;j<2;j++){
+  const l=letters[j];await view('retrieve-'+l);await playable('prompt');await snapshot('retrieve-'+l)
+  await check("!document.querySelector('.word-focus,.compare-pair,.model-word')","uncued retrieval "+l)
+  await check("[...document.querySelectorAll('[data-letter]')].every(b=>"+js(taught)+".includes(b.dataset.letter))",'retrieval choices taught '+l)
+  if(l==='П'){
+   await letter('р');await check("document.querySelector('.feedback').innerText==='Try again.'",'first miss retry')
+   await letter(l);await positiveHold();await saveShot('step2-correct')
+   const saved=await current();await evaluate('location.reload()');await view('retrieve-П');await correct()
+   if(JSON.stringify(saved)!==JSON.stringify(await current()))throw new Error('reload lost evaluated state')
+   await keyActivateExpression("document.querySelector('[data-action=Continue]')",' ');await view('retrieve-р')
+   await evaluate('history.back()');await view('retrieve-П');await correct()
+   if(JSON.stringify(saved)!==JSON.stringify(await current()))throw new Error('Back changed evidence')
+   await evaluate('history.forward()');await view('retrieve-р')
+  }else{
+   await letter(l);await correct()
+   await next(j===0?'retrieve-'+letters[1]:g===2?'supported':'teach-'+groups[g+1].letters[0])
   }
-
-  await waitForExpression(
-    "document.querySelector('[data-view=vowel-trial] .feedback')?.textContent.includes('Yes')",
-    'vowel trial positive feedback',
-  )
-  if (trial === 0) {
-    await sleep(700)
-    await assertBrowser(
-      "document.querySelector('[data-view=vowel-trial]') !== null && document.querySelector('[data-view=vowel-trial] .feedback')?.textContent.includes('Yes')",
-      'vowel positive feedback persists without timer advance',
-    )
-    await keyActivateExpression(
-      "document.querySelector('[data-evaluation-continue=vowel-trial]')",
-      ' ',
-    )
-  } else {
-    await clickViewButton('vowel-trial', 'Continue')
-  }
-
-  if (trial < 3) {
-    await waitForExpression(
-      "document.querySelector('[data-view=vowel-trial] .feedback')?.textContent.trim() === ''",
-      'next vowel trial renders after learner-controlled progression',
-    )
-  }
+ }
 }
-await waitForView('supported-build')
-evidence.vowels.compareAndReplay = true
-evidence.vowels.guidedAndReciprocalPractice = true
-evidence.vowels.correctFeedbackPersistent = true
-
-// Supported Build: compact local Help + preserved response/support provenance.
-await assertBrowser(
-  "document.querySelector('[data-view=supported-build] .focus-word') !== null && [...document.querySelectorAll('[data-view=supported-build] [data-audio-id]')].some((item) => item.dataset.audioId === 'audio/neutral-target')",
-  'supported Build visibly provides target reference and target audio',
-)
-await screenshot('06-supported-build.png')
-evidence.screenshots.push('06-supported-build.png')
-await clickViewButton('supported-build', 'Help')
-await assertBrowser(
-  "document.querySelector('[data-view=supported-build] .compact-help')?.getBoundingClientRect().height < 120",
-  'Build Help stays compact and local',
-)
-await waitForExpression(
-  "JSON.parse(localStorage.getItem('yuzu.work096.lesson1.slice.v1') ?? '{}').evidenceLedger?.['supported-build']?.supportUsed === true",
-  'supported Build Help provenance persisted',
-)
-await clickAudio('audio/component-p')
-await screenshot('07-supported-build-help.png')
-evidence.screenshots.push('07-supported-build-help.png')
-
-// One deliberate wrong placement proves attempts/responses are not silently erased.
-await clickGrapheme('supported-build', 'в')
-await assertBrowser(
-  "document.querySelector('[data-view=supported-build] .build-line')?.textContent.trim() === ''",
-  'supported wrong placement does not mutate the built sequence',
-)
-for (const grapheme of WORD) await clickGrapheme('supported-build', grapheme)
-await clickViewButton('supported-build', 'Continue')
-await waitForView('reduced-build')
-
-// Reduced Build removes the full target/audio and gives no per-placement correctness.
-await assertBrowser(
-  "!document.querySelector('[data-view=reduced-build] .focus-word') && ![...document.querySelectorAll('[data-view=reduced-build] [data-audio-id]')].some((item) => item.dataset.audioId === 'audio/neutral-target')",
-  'reduced Build removes full target and target audio',
-)
-await clickGrapheme('reduced-build', 'П')
-await assertBrowser(
-  "document.querySelector('[data-view=reduced-build] .feedback')?.textContent.trim() === ''",
-  'reduced Build exposes no per-placement correctness',
-)
-
-// App Back uses the same browser-history contract and preserves both experiences' state.
-await clickExpression("document.querySelector('[aria-label=Back]')", 'Back')
-await waitForView('supported-build')
-await assertBrowser(
-  "document.querySelector('[data-view=supported-build] .build-line')?.textContent.replace(/\\s/g, '') === 'Привіт'",
-  'Back preserves completed supported Build',
-)
-await assertBrowser(
-  "[...document.querySelectorAll('[data-view=supported-build] .text-button')].some((button) => button.textContent.trim() === 'Close help')",
-  'Back preserves learner-opened Help state',
-)
-await assertBrowser(
-  "(() => { const ledger = JSON.parse(localStorage.getItem('yuzu.work096.lesson1.slice.v1') ?? '{}').evidenceLedger?.['supported-build']; return ledger?.supportUsed === true && ledger?.attempts >= 7 && ledger?.responses?.[0] === 'в' })()",
-  'Back preserves response, attempt and support provenance',
-)
-evidence.persistence.responsesAttemptsAndSupportPreserved = true
-
-await clickViewButton('supported-build', 'Continue')
-await waitForView('reduced-build')
-await assertBrowser(
-  "document.querySelector('[data-view=reduced-build] .build-line')?.textContent.replace(/\\s/g, '').startsWith('П')",
-  'returning to reduced Build preserves its partial sequence',
-)
-evidence.navigation.backPreservesBuildProgress = true
-await screenshot('08-reduced-build.png')
-evidence.screenshots.push('08-reduced-build.png')
-
-for (const grapheme of WORD.slice(1)) await clickGrapheme('reduced-build', grapheme)
-await assertBrowser(
-  "document.querySelector('[data-view=reduced-build] .feedback')?.textContent.trim() === ''",
-  'completed reduced sequence still has no correctness before Check',
-)
-await clickViewButton('reduced-build', 'Check')
-await waitForExpression(
-  "document.querySelector('[data-view=reduced-build] .feedback')?.textContent.includes('Yes')",
-  'reduced Build full-sequence success',
-)
-evidence.build.supportedThenReduced = true
-evidence.build.supportedReferenceVisible = true
-evidence.build.reducedHasNoPerPlacementCorrectness = true
-await clickViewButton('reduced-build', 'Continue')
-await waitForView('context-return')
-
-// Candidate final evidence: fresh context + print, no target audio until Help.
-await assertBrowser(
-  "document.querySelector('[data-view=context-return] [data-audio-id=\"audio/neutral-target\"]') === null",
-  'final evidence does not expose target audio before Help',
-)
-await assertBrowser(
-  "document.querySelector('[data-view=context-return] .context-target')?.textContent.trim() === 'Привіт'",
-  'final evidence uses full taught print',
-)
-await assertBrowser(
-  "getComputedStyle(document.querySelector('.context-image')).backgroundImage.includes('L1-07_context_sprite.webp')",
-  'fresh-context choices use the approved 094 media sprite',
-)
-const contextSpriteStats = await spriteStats('/media/lesson1/L1-07_context_sprite.webp')
-if (
-  contextSpriteStats.width !== 360 ||
-  contextSpriteStats.height !== 102 ||
-  contextSpriteStats.cells.length !== 4 ||
-  contextSpriteStats.cells.some((cell) => cell.sampled < 100 || cell.lumaRange < 40)
-) {
-  throw new Error(
-    '094 context sprite failed decode/render integrity: ' + JSON.stringify(contextSpriteStats),
-  )
+await view('supported');await playable('word');await snapshot('supported')
+await check("document.querySelector('.model-word').textContent==='Привіт' && !document.querySelector('.local-help')",'supported model and no Help')
+await saveShot('step5-supported')
+await tile('П');const partial=await current();await evaluate('location.reload()');await view('supported')
+if(JSON.stringify(partial)!==JSON.stringify(await current()))throw new Error('partial build lost')
+await button('Undo');if((await current()).attempts.length!==0)throw new Error('Undo scored')
+await assemble(WORD);await correct();await next('reduced')
+await playable('word');await snapshot('reduced')
+await check("!document.querySelector('.model-word,.word-focus') && document.querySelector('.slots').innerText.trim()===''","reduced no spelling reference or filled slots")
+const sr=await state();if(sr.items.supported.bank.join('')===sr.items.reduced.bank.join('')||sr.items.reduced.bank.join('')===WORD.join(''))throw new Error('build banks not freshly shuffled')
+await saveShot('step6-reduced');await assemble(WORD);await correct();await next('context');await snapshot('context')
+await waitForExpression("document.querySelectorAll('[data-scene]:not(:disabled)').length===3",'three decoded context choices')
+const sprite=await spriteStats('/media/lesson1/L1-07_context_sprite.webp')
+if(sprite.cells.slice(0,3).some(c=>c.lumaRange<40))throw new Error('blank context')
+traces.push({sprite})
+await check("document.querySelectorAll('.park-card').length===3 && !document.querySelector('[data-audio]') && document.querySelector('h1').textContent==='Choose the moment.'",'chronological three choices, print only')
+await check("[...document.querySelectorAll('.park-card')].every(b=>Math.abs(b.getBoundingClientRect().width-document.querySelector('.park-card').getBoundingClientRect().width)<1 && !/greeting|correct|beginning/i.test(b.getAttribute('aria-label')))",'equal-size cards, no accessible answer cue')
+await saveShot('step7-context');await scene(1);await correct();await next('closure');await saveShot('step8-closure');await check("document.querySelector('h1').textContent==='Lesson complete.' && !document.querySelector('[data-audio],.local-help')",'neutral closure')
+await next('end')
+for(const [id,target,wrong] of [['retrieve-П','П','р'],['retrieve-и','и','і'],['retrieve-в','в','т'],['context',null,null]]){
+ await restore(id)
+ const answerWrong=()=>target?letter(wrong):scene(0)
+ await answerWrong();await answerWrong();await phase('required')
+ const before=await current()
+ await check("document.querySelectorAll('[data-letter]:not(:disabled),[data-scene]:not(:disabled)').length===0 && document.querySelector('.local-help')?.textContent==='Help'","two misses gate "+id)
+ await evaluate('location.reload()');await view(id);await phase('required')
+ if(JSON.stringify(before)!==JSON.stringify(await current()))throw new Error('gate lost on reload '+id)
+ await button('Help');await child('help')
+ await check("document.querySelectorAll('[data-letter]:not(:disabled),[data-scene]:not(:disabled)').length===0",'no answers exposed in Help '+id)
+ if(id==='context')await check("document.querySelectorAll('.scene img').length===2 && !document.querySelector('.park-card')",'original encounter only')
+ if(id==='retrieve-и')await check("document.querySelectorAll('.compare-pair [data-audio]').length===2",'two independently operable vowels')
+ await saveShot('help-'+id)
+ if(id==='retrieve-П'){
+  await send('Network.setBlockedURLs',{urls:['*3.m4a*']})
+  const pre=await current();await select('[data-audio=reference]');await waitForExpression("document.querySelector('.technical-error')!==null",'Help audio failure',300)
+  if(JSON.stringify(pre)!==JSON.stringify(await current()))throw new Error('Help technical failure altered provenance')
+  await send('Network.setBlockedURLs',{urls:[]});await button('Retry audio')
+  await waitForExpression("document.querySelector('[data-media=reference]')?.ended===true",'Help retry',500)
+  await waitForExpression("document.activeElement?.dataset.audio==='reference'",'Help retry restores focus')
+  await evaluate('location.reload()');await view(id);await child('help')
+ }
+ await button('Back to task');await child('');await phase('assisted');await check("document.activeElement?.matches('h1,[data-audio],.lesson-card')",'focus returned to task '+id)
+ const after=await current();if(after.attempts.length!==2||after.exposures.length!==1)throw new Error('Help provenance '+id)
+ await answerWrong();await phase('practice-required');await button('Continue')
+ await completePractice(id,target,'practice');await phase('post-practice')
+ await answerWrong();await phase('terminal');await button('Continue')
+ await completePractice(id,target,'terminal');await phase('complete')
+ const terminal=await current();if(terminal.outcome!=='supported-completion'||terminal.attempts.some(a=>a.correct)||terminal.attempts.map(a=>a.classification).join(',')!=='independent-first,independent-retry,assisted,post-supported')throw new Error('dishonest terminal evidence '+id)
+ await check("!document.querySelector('.feedback.correct')",'neutral terminal progression '+id)
+ traces.push({id,terminal})
 }
-evidence.media.contextSprite = contextSpriteStats
-await screenshot('09-final-fresh-context.png')
-evidence.screenshots.push('09-final-fresh-context.png')
-
-await clickExpression("document.querySelectorAll('.context-tile')[1]", '094 greeting moment')
-await waitForExpression(
-  `document.querySelector('[data-view="context-return"] .feedback')?.textContent.includes('Yes')`,
-  'fresh-context correct feedback',
-)
-await clickViewButton('context-return', 'Continue')
-await waitForView('complete')
-evidence.finalEvidence.pattern = 'printed taught target -> fresh greeting moment'
-evidence.finalEvidence.noPreResponseTargetAudio = true
-evidence.finalEvidence.uses094Media = true
-
-await screenshot('10-completion.png')
-evidence.screenshots.push('10-completion.png')
-await assertBrowser(
-  "document.querySelector('[data-view=complete]')?.textContent.includes('Lesson complete.') && document.querySelector('[data-view=complete]')?.textContent.includes('Привіт')",
-  'completion creates a clear Lesson boundary around the taught target',
-)
-await assertBrowser(
-  "[...document.querySelectorAll('[data-view=complete] button')].length === 1 && document.querySelector('[data-view=complete] button')?.textContent.trim() === 'Continue'",
-  'completion has exactly one Continue action and no Replay/new assessment',
-)
-await assertBrowser(
-  "!/master|A1|fluent|general reading/i.test(document.querySelector('[data-view=complete]')?.textContent ?? '')",
-  'completion avoids unsupported mastery/A1/general-reading claims',
-)
-await evaluate(
-  "window.__work096CompletionContinued = false; window.addEventListener('yuzu:work096-representative-slice-complete', () => { window.__work096CompletionContinued = true }, { once: true })",
-)
-await clickViewButton('complete', 'Continue')
-await assertBrowser(
-  "window.__work096CompletionContinued === true",
-  'completion Continue emits the bounded representative-slice handoff event',
-)
-evidence.completion.clearClosure = true
-evidence.completion.singleContinueAction = true
-evidence.completion.noUnsupportedClaim = true
-
-await fs.writeFile(
-  `${OUTPUT_DIR}/browser-evidence.json`,
-  JSON.stringify(evidence, null, 2),
-)
-
-console.log('WORK-YUZU-096 representative browser slice PASS')
-console.log(JSON.stringify(evidence, null, 2))
+await restore('retrieve-р');await button('Help');await child('help');await evaluate('history.back()');await child('')
+await phase('assisted');await letter('П');await phase('practice-required');traces.push('voluntary early Help goes directly to practice after one assisted miss')
+await restore('supported');await assemble(wrongWord);await undoAll();await assemble(wrongWord);await phase('terminal')
+await check("!document.querySelector('.local-help')",'supported repeat errors have no Help');await button('Continue');await completePractice('supported',null,'terminal')
+await restore('reduced');await assemble(wrongWord);await undoAll();await assemble(wrongWord);await phase('required')
+await check("document.querySelector('.local-help')?.textContent==='Practice again' && document.querySelectorAll('[data-tile]:not(:disabled)').length===0",'reduced gate')
+const prior=await state();await button('Practice again');await child('practice');await playable('word');await tile('П')
+await evaluate('history.back()');await child('');await phase('practice-required')
+const interrupted=await current();if(interrupted.draft.join('')!==wrongWord.join('')||interrupted.attempts.length!==2||!interrupted.practiceEntered||interrupted.exposures.length!==1)throw new Error('interrupted practice lost parent or exposure')
+await evaluate('history.forward()');await child('practice');await check("document.querySelector('.slot').textContent==='П'",'child partial build preserved on Forward')
+await button('Undo');await assemble(WORD);await button('Back to task');await child('');await phase('post-practice')
+const practice=await state();if(JSON.stringify(practice.items.supported)!==JSON.stringify(prior.items.supported)||practice.completed.filter(x=>x==='supported').length!==1)throw new Error('duplicate/changed Step5')
+await assemble(WORD);await correct();const assisted=await current();if(assisted.attempts.at(-1).classification!=='post-supported')throw new Error('assisted build mislabeled')
+traces.push({assistedBuild:assisted})
+await restore('reduced');await button('Practice again');await completePractice('reduced',null,'practice');await phase('post-practice')
+await assemble(wrongWord);await phase('terminal');await button('Continue');await completePractice('reduced',null,'terminal');await phase('complete')
+const terminalBuild=await current();if(terminalBuild.outcome!=='supported-completion'||terminalBuild.attempts.some(a=>a.correct))throw new Error('false reduced pass')
+traces.push({terminalBuild})
+// Media failure is checked on a normal context route and original-context Help.
+await send('Network.setCacheDisabled',{cacheDisabled:true})
+await send('Network.setBlockedURLs',{urls:['*L1-07_context_sprite.webp*']})
+await restore('context')
+await waitForExpression("[...document.querySelectorAll('button')].some(b=>b.textContent==='Reload step')",'context media error recovery')
+if((await current()).attempts.length!==0)throw new Error('media error consumed attempt')
+await send('Network.setBlockedURLs',{urls:[]});await button('Reload step');await view('context');await waitForExpression("document.querySelectorAll('[data-scene]:not(:disabled)').length===3",'context decode recovered')
+await send('Network.setBlockedURLs',{urls:['*L1-01_anchor_greeting.webp*']})
+await button('Help');await child('help');await waitForExpression("[...document.querySelectorAll('button')].some(b=>b.textContent==='Reload step')",'Help media error')
+const mediaFail=await current();if(mediaFail.attempts.length!==0||mediaFail.exposures.length!==1)throw new Error('Help media failure changed response ledger')
+await send('Network.setBlockedURLs',{urls:[]});await button('Reload step');await child('help');await waitForExpression("!document.querySelector('[data-action=\"Back to task\"]').disabled",'Help media decode recovered')
+await button('Back to task');await child('');await phase('assisted')
+traces.push('normal and Help media failure recovered separately from learner attempts')
+await send('Network.setCacheDisabled',{cacheDisabled:false})
+await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true})
+await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1})
+for(const id of ['retrieve-П','supported','reduced','context']){
+ await restore(id);await sleep(150)
+ await check("document.documentElement.scrollWidth<=innerWidth && [...document.querySelectorAll('button:not(:disabled)')].every(b=>b.getBoundingClientRect().height>=44)",'narrow 390 viewport no horizontal overflow; touch controls '+id)
+ await saveShot('mobile-'+id)
+}
+await fs.writeFile(OUTPUT_DIR+'/browser-evidence.json',JSON.stringify({work:'WORK-YUZU-096 replacement',traces},null,2))
+console.log('WORK-YUZU-096 replacement real-Chrome PASS')
+console.log(JSON.stringify({scenarios:traces.length,proof:traces.filter(x=>typeof x==='string')},null,2))
 socket.close()
