@@ -65,3 +65,5 @@ h1{font-size:clamp(1.25rem,3.8vw,1.7rem);font-weight:680;line-height:1.25;letter
 .park-card.highlight{border:3px solid #b89421;box-shadow:0 0 0 2px #f4d15b}
 @media(max-width:420px){.topbar-row{min-height:3.5rem;padding:.45rem .8rem;gap:.5rem}.lesson-stage{padding:.65rem}.lesson-card{border-radius:1.1rem;padding:1rem .8rem;gap:.9rem}.park-card{border-radius:.55rem}.letter-bank{gap:.4rem}.letter{min-width:2.8rem}.primary-button{min-width:8rem}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+.letter.selected{border:2px solid #9a7b26;box-shadow:0 0 0 2px #f4e3a9}.letter.selected:disabled{opacity:1}.park-card.selected{outline:2px solid #9c8040;outline-offset:2px}

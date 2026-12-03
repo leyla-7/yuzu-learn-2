@@ -37,9 +37,13 @@ function Audio({n,id,heard,onHeard,onFault,initialReplay=false,label}:{n:number;
 function FocusWord({target}:{target:Letter}){return <div className="word-focus" lang="uk">{WORD.map(l=><span key={l} className={l===target?'highlight':''}>{l}</span>)}</div>}
 function LetterForm({l}:{l:Letter}){return <span lang="uk">{l==='П'?'П / п':l}</span>}
 function Scene({arrival=false,onFault,onDecoded}:{arrival?:boolean;onFault:(bad:boolean)=>void;onDecoded?:()=>void}){
- const [failed,setFailed]=useState(false)
- useEffect(()=>{onFault(true);return()=>onFault(false)},[])
- return <div className={'scene '+(arrival?'arrival':'greeting')}><img src={ANCHOR} alt={arrival?'A woman walking along the path toward a doorway.':'Two people face one another outside a doorway; one raises a hand.'} onLoad={e=>{void e.currentTarget.decode().then(()=>{setFailed(false);onFault(false);onDecoded?.()},()=>{setFailed(true);onFault(true)})}} onError={()=>{setFailed(true);onFault(true)}}/>{failed&&<button className="secondary-button" onClick={()=>location.reload()}>Reload step</button>}</div>
+ const [failed,setFailed]=useState(false), ref=useRef<HTMLImageElement>(null)
+ useEffect(()=>{
+  let active=true;onFault(true)
+  void ref.current?.decode().then(()=>{if(active){setFailed(false);onFault(false);onDecoded?.()}},()=>{if(active){setFailed(true);onFault(true)}})
+  return()=>{active=false;onFault(false)}
+ },[arrival])
+ return <div className={'scene '+(arrival?'arrival':'greeting')}><img ref={ref} src={ANCHOR} alt={arrival?'A woman walking along the path toward a doorway.':'Two people face one another outside a doorway; one raises a hand.'}/>{failed&&<button className="secondary-button" onClick={()=>location.reload()}>Reload step</button>}</div>
 }
 function Park({onSelect,disabled=false,selected=-1,guide=-1,onFault}:{onSelect?:(n:number)=>void;disabled?:boolean;selected?:number;guide?:number;onFault:(bad:boolean)=>void}){
  const [failed,setFailed]=useState(false)
@@ -56,7 +60,7 @@ export function Lesson1(){
  const [s,setS]=useState(read), current=useRef(s)
  const [announce,setAnnounce]=useState('')
  const [faults,setFaults]=useState<Record<string,boolean>>({})
- const mounted=useRef(false), focus=useRef<HTMLElement>(null)
+ const mounted=useRef(false), focus=useRef<HTMLElement>(null), advanceAfterTerminal=useRef(false)
  const m=MOVES[s.cursor]!,i=s.items[m.id]!,child=s.child?.id===m.id?s.child.kind:null
  const blocked=Object.values(faults).some(Boolean)
  function commit(next:Session){current.current=next;setS(next);save(next)}
@@ -69,6 +73,7 @@ export function Lesson1(){
   function pop(e:PopStateEvent){
    const a=current.current,h=e.state
    if(!h?.yuzuReplacement||!MOVES[h.cursor])return
+   if(advanceAfterTerminal.current){advanceAfterTerminal.current=false;const next=advance({...a,cursor:h.cursor,child:null});go(next);setAnnounce('Practice complete.');return}
    if(a.child&&!h.child){
     const it=a.items[a.child.id]!
     let next=a
@@ -100,6 +105,7 @@ export function Lesson1(){
  function close(){
   if(!child)return
   const a=current.current,n=finishChild(a.items[m.id]!,child)
+  if(child==='terminal'&&n.outcome==='supported-completion')advanceAfterTerminal.current=true
   commit({...a,items:{...a.items,[m.id]:n},child:null})
   history.back()
   setFaults({})
@@ -124,7 +130,7 @@ export function Lesson1(){
  const feedback=<div className={'feedback '+i.feedback} role="status" aria-live="polite">{i.feedback==='correct'?<><span aria-hidden="true">✓</span><span className="sr-only">Correct.</span></>:i.feedback==='incorrect'?'Try again.':null}</div>
  const wordTeach=(target:Letter,aid='reference')=><><FocusWord target={target}/>{target==='П'&&<div className="case-pair" lang="uk">П / п</div>}{audio(AUDIO[target],aid,false,target)}</>
  const pairAudio=(prefix='pair')=><div className="compare-pair">{(['и','і'] as Letter[]).map(l=><div key={l}><div className="large-letter" lang="uk">{l}</div>{audio(AUDIO[l],prefix+l,false,l)}</div>)}</div>
- const choices=(values:Letter[],onSelect:(l:Letter)=>void,disabled:boolean,guide?:Letter)=><div className="letter-bank">{values.map(l=><button key={l} className={'letter '+(guide===l?'highlight':'')} data-letter={l} disabled={disabled||(guide!==undefined&&guide!==l)} onClick={()=>onSelect(l)}><LetterForm l={l}/></button>)}</div>
+ const choices=(values:Letter[],onSelect:(l:Letter)=>void,disabled:boolean,guide?:Letter)=><div className="letter-bank">{values.map(l=>{const selected=!child&&(i.outcome==='supported-completion'?m.target===l:i.response===l&&i.feedback!=='idle');return <button key={l} className={'letter '+(guide===l?'highlight ':'')+(selected?'selected':'')} data-letter={l} aria-pressed={selected} disabled={disabled||(guide!==undefined&&guide!==l)} onClick={()=>onSelect(l)}><LetterForm l={l}/></button>})}</div>
  function build(isChild=false){
   const model=isChild||m.kind==='supported',terminal=child==='terminal'
   const draft=isChild?i.childDraft:i.draft, field=isChild?'childDraft':'draft'
@@ -149,12 +155,12 @@ export function Lesson1(){
   if(m.kind==='greeting')return <><Scene onFault={bad=>fault('anchor',bad)}/><div className="hero" lang="uk">{word}</div>{audio(1,'greeting')}{continueButton(next,blocked||!i.heard.includes('greeting'))}</>
   if(m.kind==='teach')return <>{wordTeach(m.target!)}{continueButton(next,blocked||!i.heard.includes('reference'))}</>
   if(m.kind==='compare')return <><h1 tabIndex={-1}>Listen and compare.</h1>{pairAudio()}{continueButton(next,blocked||!['pairи','pairі'].every(x=>i.heard.includes(x)))}</>
-  if(m.kind==='closure'||m.kind==='end')return <><Scene onFault={bad=>fault('anchor',bad)}/><div className="hero" lang="uk">{word}</div><h1 tabIndex={-1}>Lesson complete.</h1>{continueButton(()=>{if(m.kind==='closure')next()},blocked||m.kind==='end')}</>
+  if(m.kind==='closure'||m.kind==='end')return <><Scene onFault={bad=>fault('anchor',bad)}/><div className="hero" lang="uk">{word}</div><h1 tabIndex={-1}>Lesson complete.</h1>{m.kind==='closure'&&continueButton(()=>{window.dispatchEvent(new CustomEvent('yuzu:work096-replacement-complete'));next()},blocked)}</>
   const locked=blocked||!canAnswer(i)
   return <>
    {(m.kind==='guided'||m.kind==='retrieve')&&<>{m.kind==='guided'&&(m.step===3?pairAudio():wordTeach(m.target!))}<h1 tabIndex={-1}>Tap the letter you hear.</h1>{audio(AUDIO[m.target!],'prompt')}{choices(m.choices!,l=>answer(l,l===m.target),locked||!i.heard.includes('prompt'))}</>}
    {(m.kind==='supported'||m.kind==='reduced')&&build()}
-   {m.kind==='context'&&<><div className="hero" lang="uk">{word}</div><h1 tabIndex={-1}>Choose the moment.</h1><Park onSelect={j=>answer(String(j),j===1)} selected={i.response===''?-1:Number(i.response)} disabled={locked} onFault={bad=>fault('park',bad)}/></>}
+   {m.kind==='context'&&<><div className="hero" lang="uk">{word}</div><h1 tabIndex={-1}>Choose the moment.</h1><Park onSelect={j=>answer(String(j),j===1)} selected={i.outcome==='supported-completion'?1:i.response===''?-1:Number(i.response)} disabled={locked} onFault={bad=>fault('park',bad)}/></>}
    {feedback}
    {i.phase==='complete'&&continueButton(next,blocked)}
    {i.phase==='terminal'&&continueButton(()=>open('terminal'),blocked)}

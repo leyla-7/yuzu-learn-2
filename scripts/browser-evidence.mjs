@@ -238,8 +238,11 @@ async function completePractice(id,target,kind){
  }else{
   await playable('prompt');await letter(target)
  }
- await button(kind==='terminal'?'Continue':'Back to task')
- await child('')
+ if(kind==='terminal'){
+  await check("!document.querySelector('.feedback.correct') && [...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Continue'&&!b.disabled)",'neutral terminal Continue '+id)
+  await button('Continue');await waitForExpression("document.querySelector('[data-view]')?.dataset.view!=="+js(id),'terminal progression '+id);await child('')
+  await evaluate('history.back()');await view(id);await phase('complete');await child('')
+ }else{await button('Back to task');await child('')}
 }
 await send('Page.enable');await send('Runtime.enable');await send('Network.enable')
 await send('Emulation.setDeviceMetricsOverride',{width:1180,height:860,deviceScaleFactor:1,mobile:false})
@@ -288,7 +291,7 @@ for(let g=0;g<groups.length;g++){
    if(JSON.stringify(saved)!==JSON.stringify(await current()))throw new Error('reload lost evaluated state')
    await keyActivateExpression("document.querySelector('[data-action=Continue]')",' ');await view('retrieve-р')
    await evaluate('history.back()');await view('retrieve-П');await correct()
-   if(JSON.stringify(saved)!==JSON.stringify(await current()))throw new Error('Back changed evidence')
+   if(JSON.stringify(saved)!==JSON.stringify(await current()))throw new Error('Back changed evidence');await check("document.querySelector('[data-letter=П]').getAttribute('aria-pressed')==='true'",'Back preserves selected response indication')
    await evaluate('history.forward()');await view('retrieve-р')
   }else{
    await letter(l);await correct()
@@ -306,7 +309,7 @@ await assemble(WORD);await correct();await next('reduced')
 await playable('word');await snapshot('reduced')
 await check("!document.querySelector('.model-word,.word-focus') && document.querySelector('.slots').innerText.trim()===''","reduced no spelling reference or filled slots")
 const sr=await state();if(sr.items.supported.bank.join('')===sr.items.reduced.bank.join('')||sr.items.reduced.bank.join('')===WORD.join(''))throw new Error('build banks not freshly shuffled')
-await saveShot('step6-reduced');await assemble(WORD);await correct();await next('context');await snapshot('context')
+await saveShot('step6-reduced');await tile('П');await check("!document.querySelector('.feedback.correct,.feedback.incorrect,.tile .highlight')",'no per-placement correctness in reduced Build');await button('Undo');await assemble(WORD);await correct();await next('context');await snapshot('context')
 await waitForExpression("document.querySelectorAll('[data-scene]:not(:disabled)').length===3",'three decoded context choices')
 const sprite=await spriteStats('/media/lesson1/L1-07_context_sprite.webp')
 if(sprite.cells.slice(0,3).some(c=>c.lumaRange<40))throw new Error('blank context')
@@ -314,7 +317,7 @@ traces.push({sprite})
 await check("document.querySelectorAll('.park-card').length===3 && !document.querySelector('[data-audio]') && document.querySelector('h1').textContent==='Choose the moment.'",'chronological three choices, print only')
 await check("[...document.querySelectorAll('.park-card')].every(b=>Math.abs(b.getBoundingClientRect().width-document.querySelector('.park-card').getBoundingClientRect().width)<1 && !/greeting|correct|beginning/i.test(b.getAttribute('aria-label')))",'equal-size cards, no accessible answer cue')
 await saveShot('step7-context');await scene(1);await correct();await next('closure');await saveShot('step8-closure');await check("document.querySelector('h1').textContent==='Lesson complete.' && !document.querySelector('[data-audio],.local-help')",'neutral closure')
-await next('end')
+await evaluate("window.__handoff=0;window.addEventListener('yuzu:work096-replacement-complete',()=>window.__handoff++)");await next('end');await check("window.__handoff===1 && !document.querySelector('[data-action=Continue]')",'shell completion event occurs once; no dead Continue')
 for(const [id,target,wrong] of [['retrieve-П','П','р'],['retrieve-и','и','і'],['retrieve-в','в','т'],['context',null,null]]){
  await restore(id)
  const answerWrong=()=>target?letter(wrong):scene(0)
@@ -324,6 +327,7 @@ for(const [id,target,wrong] of [['retrieve-П','П','р'],['retrieve-и','и','�
  await evaluate('location.reload()');await view(id);await phase('required')
  if(JSON.stringify(before)!==JSON.stringify(await current()))throw new Error('gate lost on reload '+id)
  await button('Help');await child('help')
+ await check("document.activeElement?.matches('[data-audio],h1,.lesson-card')",'Help focus enters exemplar '+id)
  await check("document.querySelectorAll('[data-letter]:not(:disabled),[data-scene]:not(:disabled)').length===0",'no answers exposed in Help '+id)
  if(id==='context')await check("document.querySelectorAll('.scene img').length===2 && !document.querySelector('.park-card')",'original encounter only')
  if(id==='retrieve-и')await check("document.querySelectorAll('.compare-pair [data-audio]').length===2",'two independently operable vowels')

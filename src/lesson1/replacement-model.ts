@@ -79,7 +79,7 @@ export function exposeContextHelp(i:Item):Item{return i.exposures.includes('orig
 export function finishChild(i:Item,kind:ChildKind):Item{
  if(kind==='help')return i.phase==='assisted'?{...i,helpClosed:true,feedback:'idle',draft:[],response:''}:{...i,helpClosed:true}
  if(!i.childDone)return i
- if(kind==='terminal')return {...i,phase:'complete',feedback:'neutral',outcome:'supported-completion'}
+ if(kind==='terminal')return {...i,phase:'complete',feedback:'neutral',outcome:'supported-completion',draft:i.childDraft.length===6?[...i.childDraft]:i.draft}
  return {...i,phase:'post-practice',feedback:'idle',practiceCompleted:true,returnUsed:true,draft:[],response:'',childDraft:[],childDone:false,childErrors:0,childBeat:0,childHeard:[]}
 }
 export function update(s:Session,patch:Partial<Item>):Session{
