@@ -33,13 +33,13 @@ export type Item = {
 }
 export type Session={version:1;cursor:number;items:Record<string,Item>;completed:string[];child:{id:string;kind:ChildKind}|null}
 export function shuffled(seed:Letter[]= [...WORD]):Letter[]{
- const a=[...seed]; for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
+ const a=[...seed]; for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j]!,a[i]!]}
  return a.join('')===WORD.join('')?[a[1],a[0],...a.slice(2)]:a
 }
 export function blank(id:string):Item{return {phase:'initial',feedback:'idle',attempts:[],independentErrors:0,requested:false,helpClosed:false,exposures:[],practiceEntered:false,practiceCompleted:false,returnUsed:false,outcome:'none',draft:[],bank:shuffled(),heard:[],childDraft:[],childErrors:0,practiceResponses:[],childDone:false,childBeat:0,childHeard:[],response:'',episode:id+'-1'}}
 export function fresh():Session{
  const items=Object.fromEntries(MOVES.map(m=>[m.id,blank(m.id)]))
- if(items.supported.bank.join('')===items.reduced.bank.join('')){const a=items.reduced.bank;[a[0],a[1]]=[a[1],a[0]];if(a.join('')===WORD.join(''))[a[2],a[3]]=[a[3],a[2]]}
+ if(items.supported!.bank.join('')===items.reduced!.bank.join('')){const a=items.reduced!.bank;[a[0],a[1]]=[a[1]!,a[0]!];if(a.join('')===WORD.join(''))[a[2],a[3]]=[a[3]!,a[2]!]}
  return {version:1,cursor:0,items,completed:[],child:null}
 }
 export function load(raw:string|null):Session{
@@ -82,8 +82,8 @@ export function finishChild(i:Item,kind:ChildKind):Item{
  return {...i,phase:'post-practice',feedback:'idle',practiceCompleted:true,returnUsed:true,draft:[],response:'',childDraft:[],childDone:false,childErrors:0,childBeat:0,childHeard:[]}
 }
 export function update(s:Session,patch:Partial<Item>):Session{
- const id=MOVES[s.cursor].id;return {...s,items:{...s.items,[id]:{...s.items[id],...patch}}}
+ const id=MOVES[s.cursor]!.id;return {...s,items:{...s.items,[id]:{...s.items[id]!,...patch}}}
 }
 export function advance(s:Session):Session{
- const id=MOVES[s.cursor].id;return {...s,cursor:Math.min(s.cursor+1,MOVES.length-1),child:null,completed:s.completed.includes(id)?s.completed:[...s.completed,id]}
+ const id=MOVES[s.cursor]!.id;return {...s,cursor:Math.min(s.cursor+1,MOVES.length-1),child:null,completed:s.completed.includes(id)?s.completed:[...s.completed,id]}
 }

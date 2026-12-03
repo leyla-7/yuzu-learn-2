@@ -12,7 +12,7 @@ describe('replacement learning and evidence contract',()=>{
  for(const m of MOVES.filter(m=>['retrieve','context','reduced'].includes(m.kind))){
   it(m.id+' has bounded recovery and truthful independent/assisted classification',()=>{
    let i=blank(m.id)
-   i=submit(i,m,'wrong',false);expect(i.attempts[0].classification).toBe('independent-first')
+   i=submit(i,m,'wrong',false);expect(i.attempts[0]!.classification).toBe('independent-first')
    i=submit(i,m,'wrong',false);expect(i.phase).toBe('required');expect(canAnswer(i)).toBe(false)
    expect(submit(i,m,'wrong',false)).toBe(i)
    if(m.kind!=='reduced'){i=finishChild(openChild(i,m,'help'),'help');expect(i.exposures.length).toBe(1)
@@ -25,7 +25,7 @@ describe('replacement learning and evidence contract',()=>{
  }
  it('early help and replay do not manufacture independent success',()=>{
   const m=MOVES.find(m=>m.id==='retrieve-П')!;const i=finishChild(openChild(blank(m.id),m,'help'),'help')
-  expect(i.attempts).toEqual([]);expect(submit(i,m,'П',true).attempts[0].classification).toBe('assisted')
+  expect(i.attempts).toEqual([]);expect(submit(i,m,'П',true).attempts[0]!.classification).toBe('assisted')
  })
  it('persists exact replacement state independently of the diagnostic slice',()=>{
   const s=fresh();expect(load(JSON.stringify(s))).toEqual(s);expect(load('{"version":1,"view":{}}').cursor).toBe(0)

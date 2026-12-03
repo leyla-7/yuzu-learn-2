@@ -57,11 +57,11 @@ export function Lesson1(){
  const [announce,setAnnounce]=useState('')
  const [faults,setFaults]=useState<Record<string,boolean>>({})
  const mounted=useRef(false), focus=useRef<HTMLElement>(null)
- const m=MOVES[s.cursor],i=s.items[m.id],child=s.child?.id===m.id?s.child.kind:null
+ const m=MOVES[s.cursor]!,i=s.items[m.id]!,child=s.child?.id===m.id?s.child.kind:null
  const blocked=Object.values(faults).some(Boolean)
  function commit(next:Session){current.current=next;setS(next);save(next)}
  function patch(p:Partial<Item>){commit(update(current.current,p))}
- function change(fn:(x:Item)=>Item){const a=current.current, id=MOVES[a.cursor].id;commit({...a,items:{...a.items,[id]:fn(a.items[id])}})}
+ function change(fn:(x:Item)=>Item){const a=current.current, id=MOVES[a.cursor]!.id;commit({...a,items:{...a.items,[id]:fn(a.items[id]!)}})}
  function stateForHistory(a:Session){return {yuzuReplacement:true,cursor:a.cursor,child:a.child}}
  function go(next:Session,replace=false){commit(next);setFaults({});if(replace)history.replaceState(stateForHistory(next),'');else history.pushState(stateForHistory(next),'')}
  useEffect(()=>{
@@ -70,7 +70,7 @@ export function Lesson1(){
    const a=current.current,h=e.state
    if(!h?.yuzuReplacement||!MOVES[h.cursor])return
    if(a.child&&!h.child){
-    const it=a.items[a.child.id]
+    const it=a.items[a.child.id]!
     let next=a
     if(a.child.kind==='help')next={...a,items:{...a.items,[a.child.id]:finishChild(it,'help')}}
     else if(it.childDone)next={...a,items:{...a.items,[a.child.id]:finishChild(it,a.child.kind)}}
@@ -93,13 +93,13 @@ export function Lesson1(){
  }
  function next(){go(advance(current.current));setAnnounce('')}
  function open(kind:ChildKind){
-  const a=current.current,it=a.items[m.id];const n=openChild(it,m,kind)
+  const a=current.current,it=a.items[m.id]!;const n=openChild(it,m,kind)
   go({...a,items:{...a.items,[m.id]:n},child:{id:m.id,kind}})
   setAnnounce(kind==='help'?'Help opened.':'Practice started.')
  }
  function close(){
   if(!child)return
-  const a=current.current,n=finishChild(a.items[m.id],child)
+  const a=current.current,n=finishChild(a.items[m.id]!,child)
   commit({...a,items:{...a.items,[m.id]:n},child:null})
   history.back()
   setFaults({})
@@ -111,7 +111,7 @@ export function Lesson1(){
  }
  function answer(response:string,correct:boolean){
   if(blocked)return
-  const n=submit(current.current.items[m.id],m,response,correct);change(()=>n)
+  const n=submit(current.current.items[m.id]!,m,response,correct);change(()=>n)
   setAnnounce(n.phase==='required'?(m.kind==='reduced'?'Practice required.':'Help required.'):'')
  }
  function childMatch(l:Letter){
