@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AUDIO, WORD, MOVES, STORAGE, load, fresh, update, advance, eligible, canAnswer, submit, openChild, finishChild, type Letter, type Move, type Item, type Session, type ChildKind } from './replacement-model'
+import { AUDIO, WORD, MOVES, STORAGE, load, fresh, update, advance, eligible, canAnswer, submit, openChild, finishChild, exposeContextHelp, type Letter, type Move, type Item, type Session, type ChildKind } from './replacement-model'
 
 const ANCHOR='/media/lesson1/L1-01_anchor_greeting.webp'
 const SPRITE='/media/lesson1/L1-07_context_sprite.webp'
@@ -36,10 +36,10 @@ function Audio({n,id,heard,onHeard,onFault,initialReplay=false,label}:{n:number;
 }
 function FocusWord({target}:{target:Letter}){return <div className="word-focus" lang="uk">{WORD.map(l=><span key={l} className={l===target?'highlight':''}>{l}</span>)}</div>}
 function LetterForm({l}:{l:Letter}){return <span lang="uk">{l==='П'?'П / п':l}</span>}
-function Scene({arrival=false,onFault}:{arrival?:boolean;onFault:(bad:boolean)=>void}){
+function Scene({arrival=false,onFault,onDecoded}:{arrival?:boolean;onFault:(bad:boolean)=>void;onDecoded?:()=>void}){
  const [failed,setFailed]=useState(false)
  useEffect(()=>{onFault(true);return()=>onFault(false)},[])
- return <div className={'scene '+(arrival?'arrival':'greeting')}><img src={ANCHOR} alt={arrival?'A woman walking along the path toward a doorway.':'Two people face one another outside a doorway; one raises a hand.'} onLoad={e=>{void e.currentTarget.decode().then(()=>{setFailed(false);onFault(false)},()=>{setFailed(true);onFault(true)})}} onError={()=>{setFailed(true);onFault(true)}}/>{failed&&<button className="secondary-button" onClick={()=>location.reload()}>Reload step</button>}</div>
+ return <div className={'scene '+(arrival?'arrival':'greeting')}><img src={ANCHOR} alt={arrival?'A woman walking along the path toward a doorway.':'Two people face one another outside a doorway; one raises a hand.'} onLoad={e=>{void e.currentTarget.decode().then(()=>{setFailed(false);onFault(false);onDecoded?.()},()=>{setFailed(true);onFault(true)})}} onError={()=>{setFailed(true);onFault(true)}}/>{failed&&<button className="secondary-button" onClick={()=>location.reload()}>Reload step</button>}</div>
 }
 function Park({onSelect,disabled=false,selected=-1,guide=-1,onFault}:{onSelect?:(n:number)=>void;disabled?:boolean;selected?:number;guide?:number;onFault:(bad:boolean)=>void}){
  const [failed,setFailed]=useState(false)
@@ -77,7 +77,7 @@ export function Lesson1(){
     next={...next,cursor:h.cursor,child:null};commit(next);setAnnounce('Returned to task.')
    }else{
     const old=h.child, item=old&&a.items[old.id]
-    const valid=old&&item&&item.outcome==='none'&&((old.kind==='help'&&item.phase==='assisted'&&!item.helpClosed&&!item.practiceEntered)||(old.kind==='practice'&&item.phase==='practice-required')||(old.kind==='terminal'&&item.phase==='terminal'))
+    const valid=old&&item&&item.outcome==='none'&&((old.kind==='help'&&['initial','required','assisted'].includes(item.phase)&&!item.helpClosed&&!item.practiceEntered)||(old.kind==='practice'&&item.phase==='practice-required')||(old.kind==='terminal'&&item.phase==='terminal'))
     commit({...a,cursor:h.cursor,child:valid?old:null})
    }
    setFaults({})
@@ -132,7 +132,7 @@ export function Lesson1(){
  }
  function childContent(){
   if(child==='help'){
-   return <>{m.kind==='context'?<><Scene arrival onFault={bad=>fault('arrival',bad)}/><Scene onFault={bad=>fault('anchor',bad)}/><div className="model-word" lang="uk">{word}</div>{audio(1,'original',true)}</>:m.step===3?pairAudio():wordTeach(m.target!)}{continueButton(close,blocked,'Back to task')}</>
+   return <>{m.kind==='context'?<><Scene arrival onFault={bad=>fault('arrival',bad)}/><Scene onFault={bad=>fault('anchor',bad)} onDecoded={()=>change(exposeContextHelp)}/><div className="model-word" lang="uk">{word}</div>{audio(1,'original',true)}</>:m.step===3?pairAudio():wordTeach(m.target!)}{continueButton(close,blocked,'Back to task')}</>
   }
   if(m.kind==='reduced'||m.kind==='supported')return <>{build(true)}{i.childErrors>0&&!i.childDone&&<div className="feedback incorrect">Try again.</div>}{childSuccess}{i.childDone&&continueButton(close,false,child==='terminal'?'Continue':'Back to task')}</>
   if(m.kind==='context'){

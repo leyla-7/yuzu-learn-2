@@ -34,7 +34,7 @@ export type Item = {
 export type Session={version:1;cursor:number;items:Record<string,Item>;completed:string[];child:{id:string;kind:ChildKind}|null}
 export function shuffled(seed:Letter[]= [...WORD]):Letter[]{
  const a=[...seed]; for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j]!,a[i]!]}
- return a.join('')===WORD.join('')?[a[1],a[0],...a.slice(2)]:a
+ return a.join('')===WORD.join('')?[a[1]!,a[0]!,...a.slice(2)]:a
 }
 export function blank(id:string):Item{return {phase:'initial',feedback:'idle',attempts:[],independentErrors:0,requested:false,helpClosed:false,exposures:[],practiceEntered:false,practiceCompleted:false,returnUsed:false,outcome:'none',draft:[],bank:shuffled(),heard:[],childDraft:[],childErrors:0,practiceResponses:[],childDone:false,childBeat:0,childHeard:[],response:'',episode:id+'-1'}}
 export function fresh():Session{
@@ -67,16 +67,17 @@ export function openChild(i:Item,m:Move,kind:ChildKind):Item{
  const reset=(kind==='practice'&&!i.practiceEntered)||(kind==='terminal'&&!i.exposures.includes('guided-completion'))
  const source=kind==='help'?(m.kind==='context'?'original-greeting':m.step===3?'vowel-pair':'letter-in-word'):kind==='practice'?(m.kind==='reduced'?'supported-build':m.kind==='context'?'social-timing':'guided-match'):'guided-completion'
  return {...i,requested:i.requested||kind==='help'||(kind==='practice'&&m.kind==='reduced'),
- exposures:i.exposures.includes(source)?i.exposures:[...i.exposures,source],
+ exposures:kind==='help'&&m.kind==='context'?i.exposures:i.exposures.includes(source)?i.exposures:[...i.exposures,source],
  practiceEntered:i.practiceEntered||kind==='practice',
- helpClosed:kind==='help'?false:i.helpClosed,phase:kind==='help'?'assisted':kind==='practice'?'practice-required':'terminal',
+ helpClosed:kind==='help'?false:i.helpClosed,phase:kind==='help'?(m.kind==='context'?i.phase:'assisted'):kind==='practice'?'practice-required':'terminal',
  childDone:reset?false:i.childDone,childErrors:reset?0:i.childErrors,
  childDraft:reset?[]:i.childDraft,
  childHeard:reset?[]:i.childHeard,
  childBeat:reset?0:i.childBeat}
 }
+export function exposeContextHelp(i:Item):Item{return i.exposures.includes('original-greeting')?i:{...i,phase:'assisted',exposures:[...i.exposures,'original-greeting']}}
 export function finishChild(i:Item,kind:ChildKind):Item{
- if(kind==='help')return {...i,phase:'assisted',helpClosed:true,feedback:'idle',draft:[],response:''}
+ if(kind==='help')return i.phase==='assisted'?{...i,helpClosed:true,feedback:'idle',draft:[],response:''}:{...i,helpClosed:true}
  if(!i.childDone)return i
  if(kind==='terminal')return {...i,phase:'complete',feedback:'neutral',outcome:'supported-completion'}
  return {...i,phase:'post-practice',feedback:'idle',practiceCompleted:true,returnUsed:true,draft:[],response:'',childDraft:[],childDone:false,childErrors:0,childBeat:0,childHeard:[]}

@@ -374,7 +374,7 @@ if((await current()).attempts.length!==0)throw new Error('media error consumed a
 await send('Network.setBlockedURLs',{urls:[]});await button('Reload step');await view('context');await waitForExpression("document.querySelectorAll('[data-scene]:not(:disabled)').length===3",'context decode recovered')
 await send('Network.setBlockedURLs',{urls:['*L1-01_anchor_greeting.webp*']})
 await button('Help');await child('help');await waitForExpression("[...document.querySelectorAll('button')].some(b=>b.textContent==='Reload step')",'Help media error')
-const mediaFail=await current();if(mediaFail.attempts.length!==0||mediaFail.exposures.length!==1)throw new Error('Help media failure changed response ledger')
+const mediaFail=await current();if(mediaFail.attempts.length!==0||mediaFail.exposures.length!==0)throw new Error('Help media failure changed response ledger')
 await send('Network.setBlockedURLs',{urls:[]});await button('Reload step');await child('help');await waitForExpression("!document.querySelector('[data-action=\"Back to task\"]').disabled",'Help media decode recovered')
 await button('Back to task');await child('');await phase('assisted')
 traces.push('normal and Help media failure recovered separately from learner attempts')

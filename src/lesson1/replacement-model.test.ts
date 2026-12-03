@@ -1,5 +1,5 @@
 import { describe,it,expect } from 'vitest'
-import { MOVES, WORD, blank, submit, openChild, finishChild, canAnswer, fresh, load } from './replacement-model'
+import { MOVES, WORD, blank, submit, openChild, finishChild, exposeContextHelp, canAnswer, fresh, load } from './replacement-model'
 describe('replacement learning and evidence contract',()=>{
  it('teaches and guides every relation before uncued retrieval, with only taught choices',()=>{
   const taught=new Set(),guided=new Set()
@@ -15,7 +15,7 @@ describe('replacement learning and evidence contract',()=>{
    i=submit(i,m,'wrong',false);expect(i.attempts[0]!.classification).toBe('independent-first')
    i=submit(i,m,'wrong',false);expect(i.phase).toBe('required');expect(canAnswer(i)).toBe(false)
    expect(submit(i,m,'wrong',false)).toBe(i)
-   if(m.kind!=='reduced'){i=finishChild(openChild(i,m,'help'),'help');expect(i.exposures.length).toBe(1)
+   if(m.kind!=='reduced'){i=openChild(i,m,'help');if(m.kind==='context'){expect(i.exposures).toEqual([]);i=exposeContextHelp(i)}i=finishChild(i,'help');expect(i.exposures.length).toBe(1)
     i=submit(i,m,'wrong',false);expect(i.phase).toBe('practice-required');expect(i.attempts.at(-1)?.classification).toBe('assisted')}
    i=openChild(i,m,'practice');expect(canAnswer(i)).toBe(false)
    i=finishChild({...i,childDone:true},'practice');expect(i.phase).toBe('post-practice')
