@@ -10,11 +10,12 @@ function save(s:Session){localStorage.setItem(STORAGE,JSON.stringify(s))}
 function Audio({n,id,heard,onHeard,onFault,initialReplay=false,label}:{n:number;id:string;heard:boolean;onHeard:()=>void;onFault:(failed:boolean)=>void;initialReplay?:boolean;label?:string}){
  const ref=useRef<HTMLAudioElement>(null), button=useRef<HTMLButtonElement>(null)
  const [status,setStatus]=useState<'idle'|'playing'|'error'>('idle')
- const alive=useRef(true)
+ const alive=useRef(true), restoreFocus=useRef(false)
+ useEffect(()=>{if(status==='idle'&&restoreFocus.current){restoreFocus.current=false;button.current?.focus()}},[status])
  useEffect(()=>{alive.current=true;const el=ref.current;return()=>{alive.current=false;el?.pause();onFault(false)}},[])
  async function play(retry=false){
   const el=ref.current;if(!el||status==='playing')return
-  setStatus('playing');onFault(true)
+  restoreFocus.current=retry;setStatus('playing');onFault(true)
   try{
    el.src='/audio/lesson1/'+n+'.m4a';el.load()
    await new Promise<void>((resolve,reject)=>{
@@ -24,7 +25,6 @@ function Audio({n,id,heard,onHeard,onFault,initialReplay=false,label}:{n:number;
    })
    if(!alive.current)return
    onHeard();setStatus('idle');onFault(false)
-   if(retry)button.current?.focus()
   }catch{if(alive.current){setStatus('error');onFault(true)}}
  }
  const action=heard||initialReplay?'Replay':'Listen'
@@ -84,7 +84,7 @@ export function Lesson1(){
   }
   window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop)
  },[])
- useEffect(()=>{const first=focus.current?.querySelector<HTMLElement>('h1, [data-audio], .scene, .word-focus');(first?.matches('button,h1')?first:focus.current)?.focus({preventScroll:true});window.scrollTo(0,0)},[s.cursor,child])
+ useEffect(()=>{const first=focus.current?.querySelector<HTMLElement>('h1')??focus.current?.querySelector<HTMLElement>('[data-audio]');(first??focus.current)?.focus({preventScroll:true});window.scrollTo(0,0)},[s.cursor,child])
  function fault(id:string,bad:boolean){setFaults(prev=>prev[id]===bad?prev:{...prev,[id]:bad})}
  function audio(n:number,id:string,initialReplay=false,label?:string){
   const key=(child?child+':':'')+id, field=child?'childHeard':'heard'
